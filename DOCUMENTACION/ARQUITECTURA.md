@@ -159,16 +159,22 @@ Estados: `locked → available → active → completed` o `failed` (con reinten
 
 ### Calidad gráfica
 
+Valores aplicados desde la versión 3.0 (`src/config/quality_profiles.gd`); detalle y mediciones en [VERSION_3_0.md](VERSION_3_0.md).
+
 | Ajuste | Bajo (web) | Medio | Alto (PC) |
 |---|---|---|---|
-| Renderizador | Compatibilidad | Compatibilidad o Forward+ | Forward+ |
-| Sombras | 1 luz, 1.024 px, distancia 30 m | 2.048 px, 60 m | 4.096 px, 4 cascadas, 100 m |
+| Renderizador | Compatibilidad en la web; el de la plataforma en PC | El de la plataforma | Forward+ |
+| Sombras | 1.024 px, 30 m, duras | 2.048 px, 60 m, suaves | 4.096 px, 4 cascadas, 100 m, suaves; faroles cercanos con sombra |
 | Distancia de dibujo | 150 m | 300 m | 500 m |
 | Escala de resolución | 0,75 | 1,0 | 1,0 |
-| Antialiasing | FXAA | MSAA 2× | MSAA 4× o TAA |
-| SSAO / SSR / niebla volumétrica | No (AO horneado) | No | Sí |
-| Partículas de lluvia | 25 % | 60 % | 100 % |
-| Densidad de peatones y tráfico | Baja | Media | Alta |
+| Antialiasing | FXAA (MSAA 2× en Compatibilidad) | MSAA 2× | MSAA 4× |
+| SSAO | No | Sí (Forward+) | Sí |
+| SSR / SSIL / niebla volumétrica / SDFGI | No | No | Sí (Forward+) |
+| Detalle de fachada hasta | 55 m | 100 m | 170 m |
+| Pasto / polvo / conos de luz | No | 45 % / sí / sí | 100 % / sí / sí |
+| Partículas de lluvia | 30 % | 60 % | 100 % |
+| Nubes (octavas de ruido) / radiancia del cielo | 3 / 64 | 4 / 128 | 5 / 256 |
+| Portada | Fondo por shader | Ciudad 3D | Ciudad 3D |
 
 ## 5. Construcción de la ciudad
 
@@ -210,12 +216,14 @@ Mixamo **no** se usará salvo que lo decidas: su licencia permite usarlo en jueg
 
 | Pieza | Archivo | Notas |
 |---|---|---|
-| Cuerpo humano de primitivas | `src/characters/humanoid_body.gd` | Paleta y accesorios por personaje; lo usan Sebastián (`PrototypeBody`), la policía y los civiles. Se reemplaza en la Fase 3. |
+| Cuerpo humano | `src/characters/humanoid_body.gd`, `body_mesh_kit.gd` | Paleta y accesorios por personaje; lo usan Sebastián (`PrototypeBody`), la policía y los civiles. Desde la 3.0 las piezas son mallas por perfiles (BodyMeshKit); el modelo con esqueleto sigue pendiente. |
 | Personaje no jugable | `src/ai/common/npc_character.gd` | `CharacterBody3D` + `NavigationAgent3D`, sube bordillos, gira y anima. |
 | Policía | `src/ai/police/police_officer.gd` | Estados `PATROL → SUSPICIOUS → CHASE → SEARCH → RETURN`. Percepción: cono, distancia, rayo de línea de vista, oído al correr. Aviso por radio con `EventBus.police_radio`. Todavía no hay `HeatSystem` ni patrulla en vehículo (Fase 6 completa). |
 | Civiles | `src/ai/civilians/civilian.gd` | Peatones que pasean, vendedor y amigos; se habla con E. |
 | Interacción | `src/interaction/` | `Interactable` (Area3D en la capa `interactuables`), `EvidencePickup`, `HidingSpot`. El jugador elige el más cercano. |
 | Misión | `src/missions/escape_mission.gd` | Coloca personajes y pruebas, cuenta pruebas, maneja atrapado/victoria. Las misiones de datos (`data/missions/*.json`) llegan en la Fase 8. |
 | Navmesh | `src/world/navigation_builder.gd` | Se hornea al cargar desde las colisiones estáticas (mundo y carros). |
-| Texturas procedurales | `src/world/texture_factory.gd` | Color + normales generados al iniciar; se reemplazan por texturas CC0 en la Fase 5. |
+| Texturas procedurales | `src/world/texture_factory.gd` | Color + normales generados al iniciar (3.0: teja, pasto, concreto, madera, estantes, charcos). Las texturas CC0 siguen pendientes. |
+| Cielo, vegetación y clima (3.0) | `src/world/sky/`, `foliage_kit.gd`, `rain_fx.gd`, `ambient_dust.gd` | Cielo con nubes y cerros, follaje y pasto por shader, lluvia con charcos y relámpagos. |
+| Portada 3D (3.0) | `src/ui/menu_stage.gd` | El Centro al anochecer detrás del menú en Medio y Alto. |
 | HUD | `src/ui/hud.gd`, `minimap.gd`, `mission_overlay.gd` | Objetivo, alerta, escondido, avisos, minimapa, pantallas de atrapado y victoria. |

@@ -159,9 +159,30 @@ func _ready() -> void:
 # Construcción
 # ---------------------------------------------------------------------------
 func _build_vignette() -> void:
+	# Viñeta cinematográfica permanente y suave: oscurece las esquinas y lleva
+	# la mirada al centro (3.0).
+	var gc := Gradient.new()
+	gc.set_color(0, Color(0, 0, 0, 0.0))
+	gc.set_color(1, Color(0, 0, 0, 0.42))
+	gc.set_offset(0, 0.62)
+	var tc := GradientTexture2D.new()
+	tc.gradient = gc
+	tc.fill = GradientTexture2D.FILL_RADIAL
+	tc.fill_from = Vector2(0.5, 0.5)
+	tc.fill_to = Vector2(1.1, 1.1)
+	tc.width = 256
+	tc.height = 256
+	var cine := TextureRect.new()
+	cine.name = "VinetaCine"
+	cine.texture = tc
+	cine.stretch_mode = TextureRect.STRETCH_SCALE
+	cine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(cine)
+	# Viñeta de persecución: blanca, se tiñe de rojo y azul (luces de la patrulla).
 	var g := Gradient.new()
-	g.set_color(0, Color(UiStyle.DANGER, 0.0))
-	g.set_color(1, Color(UiStyle.DANGER, 0.55))
+	g.set_color(0, Color(1, 1, 1, 0.0))
+	g.set_color(1, Color(1, 1, 1, 0.55))
 	g.set_offset(0, 0.55)
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
@@ -639,6 +660,12 @@ func _update_mission_ui(delta: float) -> void:
 		_last_alert = level
 	var vig := 0.0 if level < 2 else 0.55 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 	_vignette.modulate.a = move_toward(_vignette.modulate.a, vig, delta * 2.0)
+	if _vignette.modulate.a > 0.0:
+		# Alterna como la barra de luces (más lento con «Reducir movimiento»).
+		var period := 900 if Fx.reduced() else 560
+		var red := (Time.get_ticks_msec() / (period / 2)) % 2 == 0
+		var tint := UiStyle.DANGER if red else Color(0.25, 0.45, 1.0)
+		_vignette.self_modulate = _vignette.self_modulate.lerp(tint, clampf(delta * 10.0, 0.0, 1.0))
 	var p := mission.world.player
 	if p.energy_timer > 0.0:
 		energy_label.text = "Granizado: resistencia sin límite (%d s)" % ceili(p.energy_timer)
@@ -872,7 +899,7 @@ func _build_zone_card() -> void:
 	_zone_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone_card.alignment = BoxContainer.ALIGNMENT_CENTER
 	_zone_card.add_theme_constant_override("separation", 6)
-	UiStyle.place(_zone_card, Vector4(0.5, 0.2, 0.5, 0.2), Vector4(-360, -50, 360, 70))
+	UiStyle.place(_zone_card, Vector4(0.5, 0.33, 0.5, 0.33), Vector4(-360, -50, 360, 70))
 	_root.add_child(_zone_card)
 	_zone_sub = UiStyle.overline("", UiStyle.ACCENT, 14)
 	_zone_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

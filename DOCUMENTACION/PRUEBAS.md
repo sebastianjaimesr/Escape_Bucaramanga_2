@@ -3,7 +3,7 @@
 ## Cómo ejecutarlas
 
 ```bash
-# Juego 3D: 89 pruebas de integración
+# Juego 3D: 110 pruebas de integración
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn
 # Solo algunas (para depurar)
 TEST_ONLY=test_chapter3_bodega,test_wanted_reinforcements godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn
@@ -14,6 +14,12 @@ godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://t
 # Capturas de la 0.6 (portada, créditos, estadísticas y capítulo 5)
 godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/v06_screenshots.tscn -- <carpeta> [bajo|medio|alto]
 
+# Capturas de la 3.0 (personajes de cerca, poses y una vista de cada distrito)
+godot --path . --resolution 1280x720 res://tests/v30_screenshots.tscn -- <carpeta> [bajo|medio|alto] [personajes|ciudad|todo]
+
+# Rendimiento por perfil (fps, cuadro medio, peor cuadro, draw calls; necesita GPU)
+godot --path . --resolution 1280x720 res://tests/v30_perf.tscn
+
 # Capturas de pantalla (necesita ventana; no funciona con --headless)
 godot --path . res://tests/screenshots.tscn -- <carpeta> <bajo|medio|alto>
 
@@ -23,6 +29,12 @@ godot --headless --path clasico-2d --fixed-fps 60 res://tests/bot_runner.tscn
 ```
 
 `test_runner` sale con código 0 si todo pasa y 1 si algo falla. Usa sus propios archivos de configuración, partida y perfil (`user://test_settings.cfg`, `user://test_partida.cfg`, `user://test_perfil.cfg`) y los borra: no toca nada del jugador.
+
+## Resultados de la versión 3.0.0 (30 de noviembre de 2026)
+
+Entorno: Godot 4.7.2 estable, Windows 11, headless, física a 60 Hz. **110 OK, 0 fallos** en dos ejecuciones seguidas. En una ejecución intermedia `test_security_camera_raises_alarm` falló una vez (depende de tiempos; no toca nada gráfico) y pasó en las siguientes.
+
+Capturas revisadas en Forward+ (Alto) y en Compatibilidad (Bajo y Medio) con `v06`, `v20`, `adventure` y `v30`: los shaders nuevos compilan en los dos renderizadores. Rendimiento por perfil antes y después: [VERSION_3_0.md](VERSION_3_0.md#5-rendimiento-medido).
 
 ## Resultados de la versión 0.6.0 (9 de noviembre de 2026)
 

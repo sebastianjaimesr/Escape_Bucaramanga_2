@@ -168,11 +168,11 @@ func _palm(pos: Vector3, height: float) -> void:
 		add_instance("palm_trunk", seg, "palm_trunk", Transform3D(Basis.IDENTITY, p + offset + Vector3(0, 0.75, 0)))
 		p.y += 1.5
 	var top := p + lean * float(n * n) * 0.5
-	var frond := _box_mesh(Vector3(0.6, 0.04, 2.9))
+	var frond := FoliageKit.palm_frond_mesh()
 	var count := 9
 	var spin := _rng.randf() * TAU
 	for k in count:
-		var b := Basis(Vector3.UP, spin + k * TAU / count) * Basis(Vector3.RIGHT, -_rng.randf_range(0.3, 0.75))
+		var b := Basis(Vector3.UP, spin + k * TAU / count) * Basis(Vector3.RIGHT, -_rng.randf_range(0.3, 0.75) + 0.35)
 		var xf := Transform3D(b, top) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -1.4))
 		add_instance("palm_frond" if k % 2 == 0 else "palm_frond_dark", frond, "palm_frond" if k % 2 == 0 else "palm_frond_dark", xf)
 	var nut := SphereMesh.new()

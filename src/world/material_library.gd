@@ -8,6 +8,15 @@ extends RefCounted
 ## procedural o colores planos. En la Fase 5 se reemplazan por texturas PBR CC0.
 
 static var _cache: Dictionary = {}
+## Superficie mojada (0 seca .. 1 empapada), la pone RainFx.
+static var wetness := 0.0
+static var _dry: Dictionary = {}
+
+## Materiales que se oscurecen y brillan con la lluvia; los del suelo además
+## forman charcos (máscara de rugosidad).
+const WET_IDS := ["asphalt", "sidewalk", "plaza", "curb", "concrete", "concrete_dark", "brick",
+		"whitewash", "stone", "gravel", "roof", "tile_roof", "grass", "soil", "wood", "metal"]
+const PUDDLE_IDS := ["asphalt", "sidewalk", "plaza"]
 
 const FACADE_COLORS := [
 	Color(0.93, 0.9, 0.82),   # blanco cal
@@ -57,15 +66,15 @@ static func get_material(id: String) -> StandardMaterial3D:
 		"brick":
 			m = _patterned("brick", Color(1, 1, 1), 0.9, 0.55)
 		"concrete":
-			m = _surface(Color(0.55, 0.54, 0.52), 0.88, 0.1, 0.4)
+			m = _patterned("concrete", Color(0.66, 0.65, 0.62), 0.88, 0.3)
 		"concrete_dark":
 			m = _surface(Color(0.36, 0.36, 0.36), 0.9, 0.1, 0.4)
 		"roof":
-			m = _surface(Color(0.32, 0.31, 0.3), 0.95, 0.15, 0.5)
+			m = _patterned("concrete", Color(0.42, 0.41, 0.4), 0.95, 0.25)
 		"tile_roof":
-			m = _surface(Color(0.6, 0.27, 0.16), 0.85, 0.15, 1.5)
+			m = _patterned("roof_tiles", Color(1, 1, 1), 0.8, 0.9)
 		"grass":
-			m = _surface(Color(0.22, 0.38, 0.13), 0.95, 0.25, 0.7)
+			m = _patterned("grass", Color(1, 1, 1), 0.95, 0.35)
 		"soil":
 			m = _surface(Color(0.33, 0.24, 0.16), 0.97, 0.2, 0.8)
 		"paint_white":
@@ -82,6 +91,18 @@ static func get_material(id: String) -> StandardMaterial3D:
 			m.emission_enabled = true
 			m.emission = Color(1.0, 0.72, 0.4)
 			m.emission_energy_multiplier = 0.9
+		"glass_lit_cool":
+			# Luz fría de tubo fluorescente.
+			m = _flat(Color(0.22, 0.26, 0.28), 0.1)
+			m.emission_enabled = true
+			m.emission = Color(0.78, 0.9, 1.0)
+			m.emission_energy_multiplier = 0.7
+		"glass_lit_tv":
+			# El resplandor azul de un televisor.
+			m = _flat(Color(0.1, 0.12, 0.2), 0.1)
+			m.emission_enabled = true
+			m.emission = Color(0.35, 0.5, 1.0)
+			m.emission_energy_multiplier = 0.5
 		"window_frame":
 			m = _flat(Color(0.92, 0.91, 0.88), 0.5)
 		"storefront":
@@ -89,9 +110,13 @@ static func get_material(id: String) -> StandardMaterial3D:
 			m.metallic = 0.35
 			m.metallic_specular = 0.8
 		"shop_interior":
-			m = _flat(Color(0.3, 0.24, 0.17), 0.7)
+			# Estantes con productos que se ven a través de la vitrina; de noche
+			# la luz del local los ilumina (emisión con la misma textura).
+			m = _patterned("shop_shelves", Color(0.75, 0.72, 0.68), 0.8, 0.45)
+			m.normal_enabled = false
 			m.emission_enabled = true
-			m.emission = Color(1.0, 0.8, 0.55)
+			m.emission = Color(1.0, 0.86, 0.66)
+			m.emission_texture = m.albedo_texture
 			m.emission_energy_multiplier = 0.22
 		"shop_glass":
 			# Vidrio de vitrina: deja ver el interior y refleja el cielo.
@@ -117,7 +142,7 @@ static func get_material(id: String) -> StandardMaterial3D:
 			m = _flat(Color(0.08, 0.08, 0.09), 0.4)
 			m.metallic = 0.8
 		"wood":
-			m = _surface(Color(0.45, 0.3, 0.18), 0.8, 0.15, 2.0)
+			m = _patterned("wood", Color(0.5, 0.34, 0.2), 0.75, 1.6)
 		"bark":
 			m = _surface(Color(0.3, 0.22, 0.15), 0.95, 0.2, 2.0)
 		"leaves":
@@ -213,11 +238,9 @@ static func get_material(id: String) -> StandardMaterial3D:
 		"palm_trunk":
 			m = _surface(Color(0.5, 0.42, 0.32), 0.95, 0.35, 4.0)
 		"palm_frond":
-			m = _flat(Color(0.2, 0.42, 0.14), 0.8)
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m = _frond(Color(0.3, 0.52, 0.18))
 		"palm_frond_dark":
-			m = _flat(Color(0.13, 0.3, 0.1), 0.85)
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m = _frond(Color(0.2, 0.4, 0.13))
 		"tower_glass":
 			m = _flat(Color(0.16, 0.3, 0.38), 0.08)
 			m.metallic = 0.65
@@ -296,6 +319,32 @@ static func get_material(id: String) -> StandardMaterial3D:
 	return m
 
 
+## Moja (o seca) la ciudad: el suelo se oscurece, pierde rugosidad y aparecen
+## charcos que reflejan el cielo y las luces (con SSR en Alto, reflejos reales).
+static func set_wetness(amount: float) -> void:
+	wetness = clampf(amount, 0.0, 1.0)
+	for id: String in WET_IDS:
+		var m := get_material(id)
+		if not _dry.has(id):
+			_dry[id] = {"albedo": m.albedo_color, "rough": m.roughness, "spec": m.metallic_specular}
+		var d: Dictionary = _dry[id]
+		m.albedo_color = (d["albedo"] as Color).darkened(0.3 * wetness)
+		var puddles := id in PUDDLE_IDS
+		m.roughness = lerpf(d["rough"], 0.42 if puddles else 0.35, wetness)
+		m.metallic_specular = lerpf(d["spec"], 0.75, wetness)
+		if puddles:
+			m.roughness_texture = TextureFactory.get_pair("puddles")["albedo"] if wetness > 0.01 else null
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+
+
+## Brillo de las ventanas encendidas y del interior de los locales según la hora.
+static func set_night_glow(windows: float, shops: float) -> void:
+	get_material("glass_lit").emission_energy_multiplier = windows
+	get_material("glass_lit_cool").emission_energy_multiplier = windows * 0.8
+	get_material("glass_lit_tv").emission_energy_multiplier = windows * 0.55
+	get_material("shop_interior").emission_energy_multiplier = shops
+
+
 ## Material con textura procedural de TextureFactory (color + normales),
 ## proyectada en triplanar con coordenadas del mundo.
 static func _patterned(kind: String, tint: Color, roughness: float, scale: float) -> StandardMaterial3D:
@@ -310,6 +359,19 @@ static func _patterned(kind: String, tint: Color, roughness: float, scale: float
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+## Hoja de palma: foliolos recortados (alpha scissor), visible por las dos caras.
+static func _frond(color: Color) -> StandardMaterial3D:
+	var m := _flat(color, 0.75)
+	m.albedo_texture = FoliageKit.frond_texture()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.rim_enabled = true
+	m.rim = 0.3
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
