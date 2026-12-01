@@ -11,10 +11,13 @@ extends Control
 
 const PROTOTYPE_SCENE := "res://scenes/world/prototype/prototype_world.tscn"
 const BACKDROP_SHADER := "res://src/ui/shaders/title_backdrop.gdshader"
+const SCRIM_SHADER := "res://src/ui/shaders/menu_scrim.gdshader"
 const NARROW := 980.0
 
 var _backdrop: ColorRect
 var _backdrop_mat: ShaderMaterial
+## Ciudad 3D detrás de la portada (Medio y Alto); null con el fondo por shader.
+var stage: MenuStage
 var _layout: HBoxContainer
 var _left: VBoxContainer
 var _pages: Dictionary = {}
@@ -31,7 +34,17 @@ func _ready() -> void:
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_backdrop.color = UiStyle.BG
 	_backdrop_mat = ShaderMaterial.new()
-	_backdrop_mat.shader = load(BACKDROP_SHADER)
+	if MenuStage.available():
+		# La portada muestra la ciudad del juego; encima, una capa que deja
+		# leer el texto y que se aclara al abrir.
+		stage = MenuStage.new()
+		stage.name = "EscenarioPortada"
+		add_child(stage)
+		_backdrop_mat.shader = load(SCRIM_SHADER)
+		_backdrop_mat.set_shader_parameter("fade_in", 0.0)
+		create_tween().tween_property(_backdrop_mat, "shader_parameter/fade_in", 1.0, 1.6) 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		_backdrop_mat.shader = load(BACKDROP_SHADER)
 	_backdrop.material = _backdrop_mat
 	add_child(_backdrop)
 

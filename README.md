@@ -2,7 +2,9 @@
 
 Aventura urbana en tercera persona inspirada en Bucaramanga, Santander (Colombia), hecha en **Godot 4.7**. Sebastián y sus tres amigos recorren la ciudad para aclarar un malentendido, y terminan destapando la red que está detrás de los robos del barrio, mientras la policía (ficticia) los busca.
 
-> Estado: **versión 2.2.0, aventura en seis capítulos**: cuatro en la manzana de prueba, uno en Cabecera del Llano y uno en El Centro, con misiones secundarias en la manzana, Cabecera y el Centro, secretos y registro de misiones. El plan completo está en [DOCUMENTACION/PLAN_DE_DESARROLLO.md](DOCUMENTACION/PLAN_DE_DESARROLLO.md).
+> Estado: **versión 3.0.0, renovación visual** de la aventura en seis capítulos: cielo con nubes y cerros, ciudad con rejas, tejas, vegetación y pasto, personajes modelados con caras y mejor animación, lluvia con calles mojadas y relámpagos, cámara más suave y portada con la ciudad 3D. Detalle y capturas antes/después en [DOCUMENTACION/VERSION_3_0.md](DOCUMENTACION/VERSION_3_0.md).
+>
+> La aventura: **seis capítulos**: cuatro en la manzana de prueba, uno en Cabecera del Llano y uno en El Centro, con misiones secundarias en la manzana, Cabecera y el Centro, secretos y registro de misiones. El plan completo está en [DOCUMENTACION/PLAN_DE_DESARROLLO.md](DOCUMENTACION/PLAN_DE_DESARROLLO.md).
 > La versión 2D original está completa y jugable en [`clasico-2d/`](clasico-2d/).
 
 Los lugares están inspirados en Bucaramanga; no son reproducciones exactas. La policía y los nombres comerciales son ficticios.
@@ -29,6 +31,11 @@ Los lugares están inspirados en Bucaramanga; no son reproducciones exactas. La 
 - 110 pruebas automáticas.
 
 Diseño de la aventura: [DOCUMENTACION/AVENTURA_URBANA.md](DOCUMENTACION/AVENTURA_URBANA.md). Capítulo 5: [DOCUMENTACION/GRAN_HUIDA.md](DOCUMENTACION/GRAN_HUIDA.md). Versión 2.0: [DOCUMENTACION/VERSION_2_0.md](DOCUMENTACION/VERSION_2_0.md). Versión 2.2: [DOCUMENTACION/VERSION_2_2.md](DOCUMENTACION/VERSION_2_2.md).
+
+![Antes y después: Parque Santander](DOCUMENTACION/capturas/v3.0/comparativa_santander.jpg)
+![Antes y después: lluvia](DOCUMENTACION/capturas/v3.0/comparativa_lluvia.jpg)
+![Los cinco personajes (3.0)](DOCUMENTACION/capturas/v3.0/p01_grupo.jpg)
+![Noche en la manzana (3.0)](DOCUMENTACION/capturas/v3.0/c3_noche.jpg)
 
 ![Parque Santander y la Catedral](DOCUMENTACION/capturas/v2.0/santander_catedral.jpg)
 ![García Rovira y la Capilla](DOCUMENTACION/capturas/v2.0/garcia_rovira_capilla.jpg)
@@ -80,6 +87,8 @@ godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn
 godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/ui_screenshots.tscn -- <carpeta> [touch]
 godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/adventure_screenshots.tscn -- <carpeta>
 godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/v06_screenshots.tscn -- <carpeta> [bajo|medio|alto]
+godot --path . --resolution 1280x720 res://tests/v30_screenshots.tscn -- <carpeta> [bajo|medio|alto] [personajes|ciudad|todo]
+godot --path . --resolution 1280x720 res://tests/v30_perf.tscn     # fps por perfil
 ```
 
 Detalle y resultados en [DOCUMENTACION/PRUEBAS.md](DOCUMENTACION/PRUEBAS.md).
@@ -88,6 +97,7 @@ Detalle y resultados en [DOCUMENTACION/PRUEBAS.md](DOCUMENTACION/PRUEBAS.md).
 
 | Documento | Contenido |
 |---|---|
+| [VERSION_3_0.md](DOCUMENTACION/VERSION_3_0.md) | Renovación visual: auditoría, dirección artística, perfiles, rendimiento y antes/después (3.0) |
 | [VERSION_2_2.md](DOCUMENTACION/VERSION_2_2.md) | Misiones secundarias en la manzana y Cabecera, evento «¡Aguacero!» (2.2) |
 | [VERSION_2_0.md](DOCUMENTACION/VERSION_2_0.md) | El Centro, capítulo 6, misiones secundarias, secretos y registro (2.0) |
 | [GRAN_HUIDA.md](DOCUMENTACION/GRAN_HUIDA.md) | Capítulo 5, Cabecera, parkour, drones y cinemáticas (0.6) |
@@ -115,4 +125,4 @@ Publicación en GitHub Pages: ver [DOCUMENTACION/EXPORTACION_WEB.md](DOCUMENTACI
 
 - Tipografías Cinzel y Outfit, SIL Open Font License 1.1 (licencias en `assets/fonts/`).
 - Música, ambiente, lluvia y efectos generados con `tools/generate_audio.py` (síntesis propia, sin muestras de terceros).
-- Geometría, texturas e íconos generados en código. No hay imágenes ni modelos de terceros.
+- Geometría, texturas, cielo, vegetación, personajes e íconos generados en código. No hay imágenes ni modelos de terceros.

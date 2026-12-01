@@ -1,5 +1,38 @@
 # Cambios
 
+## 3.0.0 — Renovación visual (30 de noviembre de 2026)
+
+Detalle, auditoría, perfiles, mediciones y capturas antes/después: [DOCUMENTACION/VERSION_3_0.md](DOCUMENTACION/VERSION_3_0.md). No cambian la historia, los capítulos, las misiones, los controles, el guardado ni la persecución.
+
+### Luz, cielo y materiales
+- Cielo propio con nubes, estrellas, bruma, relámpagos y los **cerros que rodean la meseta** (con luces de los barrios de noche); reemplaza al cielo procedural sin nubes.
+- Texturas procedurales nuevas: teja de barro, pasto, concreto, madera, estantes de los locales y charcos.
+- Ventanas encendidas cálidas, frías y de televisor; vitrinas con estantes y productos en vez de paneles blancos.
+- Faroles con cono de luz (Medio/Alto), luz en la niebla volumétrica y sombras de los cercanos (Alto).
+- Medio activa SSAO; Alto suma SDFGI, sombras suaves y profundidad de campo lejana muy leve.
+
+### Ciudad
+- Fachadas con pilastras, dinteles, divisiones de vidrio, **rejas**, aires acondicionados, bajantes, contadores, persianas, antepechos, cuartos de escalera, antenas, ropa colgada y techos de teja en las casas bajas. La distribución de la ciudad no cambia.
+- Copas de árbol con relieve y follaje animado por el viento, setos con el mismo material, **pasto** instanciado que respeta los senderos, palmas con hojas arqueadas.
+- Carros con carrocería redondeada y rines.
+- Corregido: las franjas entre pisos tenían todas el ancho del primer edificio.
+
+### Personajes y animación
+- Sebastián, Buitrago, Diaz, Gordo, la policía y los peatones con cuerpo modelado (torso, manos, zapatos con suela, cabeza con mandíbula), ojos con iris, cejas, nariz, labios y orejas, pelo con línea de frente.
+- Caminar y correr con contrapeso de cadera y torso, tobillos, inclinación en las curvas, pose al subir y al caer, y cambio de peso en reposo.
+
+### Clima y efectos
+- Lluvia con gotas que se desvanecen cerca de la cámara (ya no hay rayas gigantes), salpicaduras, **calles mojadas con charcos** y tormenta eléctrica de noche. La cantidad de gotas depende del perfil.
+- Polvo ambiental (Medio/Alto). La viñeta de persecución alterna rojo y azul.
+
+### Cámara, portada y HUD
+- La cámara vuelve con suavidad después de una pared, se aleja al correr y se acerca agachado.
+- Portada con la ciudad 3D real (Parque Santander y la catedral al anochecer) en Medio y Alto; en Bajo y en la web, el fondo de siempre.
+- Viñeta cinematográfica suave; el título de zona ya no tapa los corazones.
+
+### Pruebas
+- 110 pruebas OK. Nuevas escenas `tests/v30_screenshots.tscn` (personajes, poses y distritos) y `tests/v30_perf.tscn` (fps por perfil).
+
 ## 2.2.0 — Vida de barrio (17 de noviembre de 2026)
 
 Detalle: [DOCUMENTACION/VERSION_2_2.md](DOCUMENTACION/VERSION_2_2.md).

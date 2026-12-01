@@ -25,6 +25,13 @@ var _rng := RandomNumberGenerator.new()
 var _windows: Array[Transform3D] = []
 var _lit_windows: Array[Transform3D] = []
 var _batches: Dictionary = {}     ## Grupo -> {"mesh": Mesh, "xforms": Array[Transform3D]}
+## Detalle visual (3.0): generador aparte, así el detalle nuevo no cambia la
+## distribución de edificios, locales ni rutas que dependen de _rng.
+var _deco := RandomNumberGenerator.new()
+var _grass_areas: Array = []      ## Rectángulos de pasto para las matas (FoliageKit).
+var _ground_covers: Array[MeshInstance3D] = []   ## Losas, senderos y objetos que tapan el pasto.
+var _crown_count := 0
+var _unit_meshes: Dictionary = {}
 
 
 func _init(parent: Node3D) -> void:
@@ -187,8 +194,7 @@ func _building(center: Vector3, footprint: Vector3, floors: int, facing: Vector3
 	for f in range(1, floors):
 		var y := base + 3.6 + (f - 1) * floor_h + 1.4
 		var band := Vector3(width + 0.06, 0.18, 0.1) if along.x > 0.0 else Vector3(0.1, 0.18, width + 0.06)
-		add_instance("band_%s" % ("x" if along.x > 0.0 else "z"), _box_mesh(band), "concrete",
-				Transform3D(Basis.IDENTITY, face + facing * 0.05 + Vector3(0, y - 1.48, 0)))
+		add_scaled("band", "box", "concrete", Basis.IDENTITY, face + facing * 0.05 + Vector3(0, y - 1.48, 0), band)
 		var n := int(floor(width / 2.6))
 		for i in n:
 			var t := (i + 0.5) / n - 0.5
@@ -202,6 +208,7 @@ func _building(center: Vector3, footprint: Vector3, floors: int, facing: Vector3
 				_lit_windows.append(xf)
 			else:
 				_windows.append(xf)
+			_window_details(p, basis, facing, along, f, balconies and f % 2 == 1)
 			if balconies and f % 2 == 1:
 				add_instance("balcony", _box_mesh(Vector3(1.9, 0.12, 0.8)), "concrete",
 						Transform3D(basis, p + facing * 0.45 + Vector3(0, -0.92, 0)))
@@ -212,6 +219,7 @@ func _building(center: Vector3, footprint: Vector3, floors: int, facing: Vector3
 					var bx := (k / 6.0 - 0.5) * 1.84
 					add_instance("balcony_bar", _box_mesh(Vector3(0.025, 0.86, 0.025)), "rail",
 							Transform3D(basis, p + facing * 0.83 + along * bx + Vector3(0, -0.43, 0)))
+	_facade_details(center, footprint, floors, facing, along, width, face, basis, base, h, height > 0.0, id, mat)
 	points["building_" + id] = {"face": face + Vector3(0, base, 0), "facing": facing}
 	if not points.has("footprints"):
 		points["footprints"] = []
@@ -234,8 +242,12 @@ func _build_windows() -> void:
 	var glass := _box_mesh(Vector3(1.2, 1.5, 0.02))
 	for xf in _windows:
 		add_instance("windows", glass, "glass", xf)
-	for xf in _lit_windows:
-		add_instance("windows_lit", glass, "glass_lit", xf)
+	# De noche no todas las ventanas tienen la misma luz: bombillo cálido,
+	# luz fría de tubo o el azul de un televisor.
+	var lit_kinds := ["glass_lit", "glass_lit", "glass_lit_cool", "glass_lit_tv"]
+	for i in _lit_windows.size():
+		var kind: String = lit_kinds[hash(_lit_windows[i].origin) % lit_kinds.size()]
+		add_instance("windows_" + kind, glass, kind, _lit_windows[i])
 	points["window_count"] = _windows.size() + _lit_windows.size()
 
 
@@ -410,6 +422,20 @@ func add_cylinder(radius: float, height: float, pos: Vector3, material: String, 
 
 
 func add_sphere(radius: float, pos: Vector3, material: String) -> Node3D:
+	if FoliageKit.is_foliage(material):
+		# Copa con relieve y material de follaje (3.0). Se devuelve un nodo
+		# padre de escala 1: los constructores lo achatan con .scale.
+		var holder := Node3D.new()
+		holder.position = pos
+		var mi := MeshInstance3D.new()
+		mi.mesh = FoliageKit.crown(_crown_count)
+		_crown_count += 1
+		mi.scale = Vector3.ONE * radius
+		mi.rotation.y = _crown_count * 2.39
+		mi.material_override = FoliageKit.material(material)
+		holder.add_child(mi)
+		root.add_child(holder)
+		return holder
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
@@ -427,23 +453,73 @@ func add_instance(group: String, mesh: Mesh, material: String, xform: Transform3
 
 
 func _flush_batches() -> void:
+	points["grass_tufts"] = FoliageKit.scatter_grass(root, _grass_areas,
+			float(QualityProfiles.current()["grass"]), 9157, _cover_data())
 	var total := 0
+	var decor_range := float(QualityProfiles.current()["decor_range"])
 	for group: String in _batches:
 		var b: Dictionary = _batches[group]
 		var xforms: Array = b["xforms"]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = b["mesh"]
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Batch_" + group
-		mmi.multimesh = mm
-		mmi.material_override = MaterialLibrary.get_material(b["material"])
-		root.add_child(mmi)
 		total += xforms.size()
+		if not _is_decor(group):
+			_emit_batch("Batch_" + group, b, xforms)
+			continue
+		# Detalle chico: un MultiMesh por bloque de 24 m, para que cada bloque
+		# desaparezca con la distancia del perfil gráfico (la distancia de
+		# visibilidad se mide al centro de cada bloque).
+		var chunks: Dictionary = {}
+		for xf: Transform3D in xforms:
+			var key := Vector2i(floori(xf.origin.x / 24.0), floori(xf.origin.z / 24.0))
+			if not chunks.has(key):
+				chunks[key] = []
+			(chunks[key] as Array).append(xf)
+		for key: Vector2i in chunks:
+			var mmi := _emit_batch("Detalle_%s_%d_%d" % [group, key.x, key.y], b, chunks[key])
+			mmi.add_to_group("quality_decor")
+			mmi.visibility_range_end = decor_range
+			mmi.visibility_range_end_margin = 8.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	points["instanced_count"] = total
+
+
+## Instancia de una caja o cilindro unitario escalado (el grupo comparte una
+## sola malla, así cada instancia puede tener su propio tamaño).
+func add_scaled(group: String, unit: String, material: String, basis: Basis, origin: Vector3, size: Vector3) -> void:
+	if not _unit_meshes.has(unit):
+		_unit_meshes[unit] = _box_mesh(Vector3.ONE) if unit == "box" else _cyl_mesh(0.5, 1.0)
+	add_instance("%s_%s" % [group, material], _unit_meshes[unit], material, Transform3D(basis * Basis.from_scale(size), origin))
+
+
+## Cajas que tapan el pasto (senderos, losas, bancas, fuentes): su transformada
+## final (los constructores rotan algunas después de crearlas) y su tamaño.
+func _cover_data() -> Array:
+	var out: Array = []
+	if _grass_areas.is_empty() or not root.is_inside_tree():
+		return out
+	for mi in _ground_covers:
+		if not is_instance_valid(mi) or not mi.is_inside_tree():
+			continue
+		var xf := mi.global_transform
+		var box := xf * mi.get_aabb()
+		out.append({"inv": xf.affine_inverse(), "half": (mi.mesh as BoxMesh).size * 0.5,
+				"rect": Rect2(box.position.x, box.position.z, box.size.x, box.size.z), "top": box.end.y})
+	return out
+
+
+func _emit_batch(node_name: String, b: Dictionary, xforms: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = b["mesh"]
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = MaterialLibrary.get_material(b["material"])
+	root.add_child(mmi)
+	return mmi
 
 
 func _box_mesh(size: Vector3) -> BoxMesh:
@@ -464,7 +540,16 @@ func _cyl_mesh(radius: float, height: float) -> CylinderMesh:
 func _add(mesh: Mesh, shape: Shape3D, pos: Vector3, material: String) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = MaterialLibrary.get_material(material)
+	if FoliageKit.is_foliage(material) and mesh is BoxMesh:
+		mi.material_override = FoliageKit.material(material)
+	else:
+		mi.material_override = MaterialLibrary.get_material(material)
+	if material == "grass" and mesh is BoxMesh:
+		var sz := (mesh as BoxMesh).size
+		if sz.x * sz.z > 3.0:
+			_grass_areas.append({"rect": Rect2(pos.x - sz.x * 0.5, pos.z - sz.z * 0.5, sz.x, sz.z), "y": pos.y + sz.y * 0.5})
+	elif mesh is BoxMesh:
+		_ground_covers.append(mi)
 	if shape == null:
 		mi.position = pos
 		root.add_child(mi)
@@ -479,6 +564,127 @@ func _add(mesh: Mesh, shape: Shape3D, pos: Vector3, material: String) -> Node3D:
 	body.add_child(mi)
 	root.add_child(body)
 	return body
+
+
+# ---------------------------------------------------------------------------
+# Detalle de fachadas (3.0)
+# ---------------------------------------------------------------------------
+## Grupos de instancias que son detalle chico (desaparecen con la distancia).
+const DECOR_GROUPS := ["lintel", "mullion_win", "reja_bar", "reja_rail", "ac_unit", "ac_grill",
+		"pipe", "meter", "dish", "clothesline", "cloth_", "shutter_box", "cable"]
+
+
+func _is_decor(group: String) -> bool:
+	for g: String in DECOR_GROUPS:
+		if group.begins_with(g):
+			return true
+	return false
+
+
+## Dintel, división del vidrio, rejas de seguridad en el primer piso y
+## aires acondicionados colgados bajo algunas ventanas.
+func _window_details(p: Vector3, basis: Basis, facing: Vector3, along: Vector3, f: int, has_balcony: bool) -> void:
+	_deco.seed = hash(p)
+	add_instance("lintel", _box_mesh(Vector3(1.62, 0.14, 0.16)), "concrete",
+			Transform3D(basis, p + facing * 0.08 + Vector3(0, 0.93, 0)))
+	add_instance("mullion_win", _box_mesh(Vector3(0.05, 1.5, 0.04)), "window_frame",
+			Transform3D(basis, p + facing * 0.11))
+	if f == 1 and not has_balcony and _deco.randf() < 0.75:
+		# Reja: barrotes verticales y dos travesaños (muy común en Bucaramanga).
+		for k in 7:
+			var bx := (k / 6.0 - 0.5) * 1.3
+			add_instance("reja_bar", _box_mesh(Vector3(0.022, 1.62, 0.022)), "rail",
+					Transform3D(basis, p + facing * 0.2 + along * bx))
+		for yy: float in [-0.78, 0.0, 0.78]:
+			add_instance("reja_rail", _box_mesh(Vector3(1.4, 0.03, 0.03)), "rail",
+					Transform3D(basis, p + facing * 0.2 + Vector3(0, yy, 0)))
+	elif _deco.randf() < 0.12:
+		var ac := p + facing * 0.2 + Vector3(0, -1.25, 0) + along * _deco.randf_range(-0.3, 0.3)
+		add_instance("ac_unit", _box_mesh(Vector3(0.8, 0.5, 0.3)), "paint_white", Transform3D(basis, ac))
+		add_instance("ac_grill", _cyl_mesh(0.17, 0.02), "metal",
+				Transform3D(basis * Basis(Vector3.RIGHT, PI * 0.5), ac + facing * 0.16 + along * 0.15))
+
+
+## Pilastras en las esquinas, bajante, contador de luz, persiana del local,
+## antepecho de la terraza o techo de teja, y cosas en la azotea.
+func _facade_details(center: Vector3, footprint: Vector3, floors: int, facing: Vector3, along: Vector3,
+		width: float, face: Vector3, basis: Basis, base: float, h: float, fixed_height: bool, id: String, mat: String) -> void:
+	_deco.seed = hash(id)
+	# Pilastras: marcan las esquinas y separan visualmente un edificio del vecino.
+	var pil_mat := "concrete_light" if mat != "brick" else "concrete"
+	for side: float in [-1.0, 1.0]:
+		add_scaled("pilaster", "box", pil_mat, basis,
+				face + along * (side * (width * 0.5 - 0.16)) + facing * 0.06 + Vector3(0, base + 3.2 + (h - 3.2) * 0.5, 0), Vector3(0.32, h - 3.2, 0.14))
+	# Persiana metálica enrollada sobre la vitrina.
+	add_scaled("shutter_box", "box", "corrugated", basis, face + facing * 0.12 + Vector3(0, base + 2.78, 0), Vector3(width * 0.8, 0.28, 0.22))
+	# Bajante de agua lluvia y contador de luz junto a la puerta.
+	var edge := face + along * (width * 0.5 - 0.42) + facing * 0.1
+	add_scaled("pipe", "cyl", "plastic_gray", Basis.IDENTITY, edge + Vector3(0, base + h * 0.5, 0), Vector3(0.1, h, 0.1))
+	add_instance("meter", _box_mesh(Vector3(0.32, 0.42, 0.14)), "plastic_gray",
+			Transform3D(basis, face - along * (width * 0.42) + facing * 0.08 + Vector3(0, base + 1.6, 0)))
+	if _deco.randf() < 0.3:
+		add_scaled("cable", "box", "rail", basis,
+				face - along * (width * 0.42 - 0.05) + facing * 0.08 + Vector3(0, base + 1.8 + (h - 2.0) * 0.5, 0), Vector3(0.02, h - 2.0, 0.02))
+	var top := base + h + 0.25
+	if fixed_height:
+		return   # Terrazas jugables (Cabecera, el pasaje del Centro): sin obstáculos nuevos.
+	if floors <= 3 and _deco.randf() < 0.4:
+		_tile_roof(Vector3(center.x, top - 0.25, center.z), footprint, along)
+		return
+	# Antepecho de la terraza.
+	for side: float in [-1.0, 1.0]:
+		add_scaled("parapet", "box", "concrete", Basis.IDENTITY,
+				Vector3(center.x, top + 0.4, center.z + side * (footprint.z * 0.5 - 0.09)), Vector3(footprint.x, 0.8, 0.18))
+		add_scaled("parapet", "box", "concrete", Basis.IDENTITY,
+				Vector3(center.x + side * (footprint.x * 0.5 - 0.09), top + 0.4, center.z), Vector3(0.18, 0.8, footprint.z))
+	# Cuarto de la escalera en los edificios altos, antena parabólica y ropa colgada.
+	if floors >= 4 and _deco.randf() < 0.6:
+		var room := Vector3(center.x + footprint.x * 0.2, top + 1.2, center.z - footprint.z * 0.15)
+		add_scaled("stair_room", "box", mat if mat.begins_with("facade") else "concrete_light", Basis.IDENTITY, room, Vector3(2.6, 2.4, 2.8))
+		add_scaled("stair_room_top", "box", "concrete", Basis.IDENTITY, room + Vector3(0, 1.27, 0), Vector3(2.9, 0.15, 3.1))
+	if _deco.randf() < 0.35:
+		var dish := Vector3(center.x - footprint.x * 0.3, top + 0.9, center.z + footprint.z * 0.3)
+		add_instance("dish", _cyl_mesh(0.38, 0.06), "paint_white",
+				Transform3D(Basis(Vector3.RIGHT, 1.1).rotated(Vector3.UP, _deco.randf() * TAU), dish))
+	if _deco.randf() < 0.35:
+		var cz := center.z + _deco.randf_range(-0.2, 0.2) * footprint.z
+		add_scaled("clothesline", "box", "rail", Basis.IDENTITY, Vector3(center.x, top + 1.5, cz), Vector3(footprint.x * 0.6, 0.012, 0.012))
+		for k in 4:
+			var cloth := ["awning", "awning_blue", "paint_white", "awning_yellow"][k % 4] as String
+			add_instance("cloth_" + cloth, _box_mesh(Vector3(0.5, 0.6, 0.02)), cloth,
+					Transform3D(Basis.IDENTITY, Vector3(center.x + (k / 3.0 - 0.5) * footprint.x * 0.45, top + 1.2, cz)))
+
+
+## Techo de teja a dos aguas con alero (casas de dos o tres pisos).
+func _tile_roof(top: Vector3, footprint: Vector3, along: Vector3) -> void:
+	var ridge_x := along.x > 0.0   # La cumbrera corre a lo largo de la fachada.
+	var span := (footprint.z if ridge_x else footprint.x) + 0.9
+	var length := (footprint.x if ridge_x else footprint.z) + 0.6
+	var rise := minf(span * 0.28, 2.2)
+	var mesh := _prism_mesh(length, span, rise)
+	var basis := Basis.IDENTITY if ridge_x else Basis(Vector3.UP, PI * 0.5)
+	add_instance("tile_roof_%d_%d" % [int(length * 10), int(span * 10)], mesh, "tile_roof", Transform3D(basis, top))
+
+
+## Prisma triangular: largo en X, ancho en Z, altura rise (base en y = 0).
+func _prism_mesh(length: float, span: float, rise: float) -> ArrayMesh:
+	var hx := length * 0.5
+	var hz := span * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector3(-hx, 0, -hz)
+	var b := Vector3(hx, 0, -hz)
+	var c := Vector3(hx, 0, hz)
+	var d := Vector3(-hx, 0, hz)
+	var e := Vector3(-hx, rise, 0)
+	var f := Vector3(hx, rise, 0)
+	# Faldones (cada uno con sus propias normales) y los dos hastiales.
+	# Godot dibuja la cara que se ve en sentido horario desde afuera.
+	for tri: Array in [[a, f, e], [a, b, f], [c, e, f], [c, d, e], [a, e, d], [b, c, f]]:
+		for v: Vector3 in tri:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 const SHOP_NAMES := [

@@ -24,6 +24,12 @@ const PROFILES := {
 		"volumetric_fog": false,
 		"ssil": false,
 		"glow": false,
+		"sdfgi": false,
+		"soft_shadows": 0.0,       ## Tamaño angular del sol (sombras suaves; 0 = duras).
+		"rain_density": 0.3,       ## Fracción de gotas de lluvia.
+		"decor_range": 55.0,       ## Distancia a la que desaparecen los detalles chicos.
+		"grass": 0.0,              ## Densidad de las matas de pasto.
+		"ambient_particles": false,
 	},
 	"medio": {
 		"render_scale": 1.0,
@@ -33,11 +39,17 @@ const PROFILES := {
 		"shadow_distance": 60.0,
 		"shadow_cascades": 2,
 		"draw_distance": 300.0,
-		"ssao": false,
+		"ssao": true,
 		"ssr": false,
 		"volumetric_fog": false,
 		"ssil": false,
 		"glow": true,
+		"sdfgi": false,
+		"soft_shadows": 0.4,
+		"rain_density": 0.6,
+		"decor_range": 100.0,
+		"grass": 0.45,
+		"ambient_particles": true,
 	},
 	"alto": {
 		"render_scale": 1.0,
@@ -52,6 +64,12 @@ const PROFILES := {
 		"volumetric_fog": true,
 		"ssil": true,
 		"glow": true,
+		"sdfgi": true,
+		"soft_shadows": 0.8,
+		"rain_density": 1.0,
+		"decor_range": 170.0,
+		"grass": 1.0,
+		"ambient_particles": true,
 	},
 }
 
@@ -90,15 +108,50 @@ static func apply(profile_id: String, viewport: Viewport, env: Environment,
 		sun.directional_shadow_max_distance = p["shadow_distance"]
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if p["shadow_cascades"] >= 4 \
 				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if sun != null:
+		sun.light_angular_distance = p["soft_shadows"]
 	if camera != null:
 		camera.far = p["draw_distance"]
+		# Alto: desenfoque muy leve de lo lejano (profundidad cinematográfica).
+		if fp and profile_id == "alto":
+			var attrs := CameraAttributesPractical.new()
+			attrs.dof_blur_far_enabled = true
+			attrs.dof_blur_far_distance = 110.0
+			attrs.dof_blur_far_transition = 60.0
+			attrs.dof_blur_amount = 0.03
+			camera.attributes = attrs
+		else:
+			camera.attributes = null
+	if viewport != null and viewport.is_inside_tree():
+		_apply_ranges(viewport.get_tree(), p)
 	if env != null:
 		env.ssao_enabled = fp and p["ssao"]
 		env.ssr_enabled = fp and p["ssr"]
 		env.volumetric_fog_enabled = fp and p["volumetric_fog"]
 		env.ssil_enabled = fp and p["ssil"]
+		env.sdfgi_enabled = fp and p["sdfgi"]
 		env.glow_enabled = p["glow"]
+		# Bruma baja entre los edificios (solo Forward+ tiene niebla por altura).
+
 		# La niebla por distancia se ajusta para ocultar el límite de dibujo.
 		env.fog_depth_end = p["draw_distance"]
 		env.fog_depth_begin = p["draw_distance"] * 0.35
 	return p
+
+
+## Perfil actual (diccionario completo).
+static func current() -> Dictionary:
+	return PROFILES.get(Settings.quality_profile(), PROFILES["medio"])
+
+
+## Los detalles chicos de la ciudad (grupo "quality_decor") desaparecen a la
+## distancia del perfil; los que solo existen en Medio/Alto (grupo
+## "quality_extra") se ocultan en Bajo.
+static func _apply_ranges(tree: SceneTree, p: Dictionary) -> void:
+	for n in tree.get_nodes_in_group("quality_decor"):
+		var g := n as GeometryInstance3D
+		if g != null:
+			var factor: float = g.get_meta("range_factor", 1.0)
+			g.visibility_range_end = float(p["decor_range"]) * factor
+	for n in tree.get_nodes_in_group("quality_extra"):
+		(n as Node3D).visible = float(p["grass"]) > 0.0

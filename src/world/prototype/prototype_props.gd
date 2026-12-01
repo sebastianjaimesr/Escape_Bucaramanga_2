@@ -54,15 +54,17 @@ func _parked_cars() -> void:
 ## Mira hacia -Z local; yaw lo orienta en el mundo.
 func _car(pos: Vector3, yaw: float, paint: String) -> Node3D:
 	var car := _group(pos, yaw, "Carro")
-	_part(car, _box(Vector3(1.8, 0.62, 4.3)), Vector3(0, 0.6, 0), paint)
-	_part(car, _box(Vector3(1.62, 0.56, 2.2)), Vector3(0, 1.18, 0.25), paint)
-	_part(car, _box(Vector3(1.66, 0.44, 2.0)), Vector3(0, 1.2, 0.25), "glass")
-	_part(car, _box(Vector3(1.5, 0.5, 0.06)), Vector3(0, 1.15, -0.88), "glass")
+	# Carrocería redondeada (3.0): casco, cabina de vidrio inclinada y techo.
+	_part(car, car_hull(), Vector3.ZERO, paint)
+	_part(car, car_cabin(), Vector3.ZERO, "glass")
+	_part(car, car_roof(), Vector3.ZERO, paint)
 	_part(car, _box(Vector3(1.82, 0.18, 4.32)), Vector3(0, 0.36, 0), "plastic_gray")
 	for wx: float in [-0.85, 0.85]:
 		for wz: float in [-1.35, 1.35]:
 			var wheel := _part(car, _cyl(0.33, 0.24), Vector3(wx, 0.33, wz), "tire")
 			wheel.rotation.z = PI * 0.5
+			var hub := _part(car, _cyl(0.2, 0.03), Vector3(wx + signf(wx) * 0.115, 0.33, wz), "can")
+			hub.rotation.z = PI * 0.5
 	for lx: float in [-0.62, 0.62]:
 		_part(car, _box(Vector3(0.36, 0.14, 0.04)), Vector3(lx, 0.75, -2.15), "bulb")
 		_part(car, _box(Vector3(0.36, 0.14, 0.04)), Vector3(lx, 0.75, 2.15), "light_red")
@@ -276,4 +278,44 @@ static func _cyl(radius: float, height: float) -> CylinderMesh:
 	m.bottom_radius = radius
 	m.height = height
 	m.radial_segments = 14
+	return m
+
+
+
+# ---------------------------------------------------------------------------
+# Mallas de los carros (3.0): perfiles a lo largo del carro (BodyMeshKit.loft)
+# girados para que el frente quede hacia -Z. El tamaño total no cambia (la
+# colisión sigue siendo la misma caja de 1,8 × 1,45 × 4,3 m).
+# ---------------------------------------------------------------------------
+const _TO_FRONT := Basis(Vector3.RIGHT, -PI * 0.5)
+
+
+static func car_hull() -> Mesh:
+	return _car_part("car_hull", [
+		BodyMeshKit.ring(-2.16, 0.8, 0.2, 0.66, 4.0), BodyMeshKit.ring(-2.05, 0.88, 0.3, 0.62, 5.0),
+		BodyMeshKit.ring(-1.2, 0.9, 0.32, 0.62, 5.0), BodyMeshKit.ring(1.3, 0.9, 0.31, 0.6, 5.0),
+		BodyMeshKit.ring(1.95, 0.88, 0.26, 0.56, 5.0), BodyMeshKit.ring(2.16, 0.8, 0.17, 0.54, 4.0),
+	], 20)
+
+
+static func car_cabin() -> Mesh:
+	return _car_part("car_cabin", [
+		BodyMeshKit.ring(-1.42, 0.8, 0.03, 0.94, 4.0), BodyMeshKit.ring(-1.08, 0.77, 0.23, 1.16, 4.0),
+		BodyMeshKit.ring(0.2, 0.77, 0.24, 1.17, 4.0), BodyMeshKit.ring(0.82, 0.8, 0.03, 0.94, 4.0),
+	], 16)
+
+
+static func car_roof() -> Mesh:
+	return _car_part("car_roof", [
+		BodyMeshKit.ring(-1.12, 0.72, 0.02, 1.4, 4.0), BodyMeshKit.ring(-1.0, 0.75, 0.045, 1.41, 5.0),
+		BodyMeshKit.ring(0.22, 0.75, 0.045, 1.42, 5.0), BodyMeshKit.ring(0.34, 0.72, 0.02, 1.41, 4.0),
+	], 16)
+
+
+static func _car_part(key: String, rings: Array, segments: int) -> Mesh:
+	var raw := BodyMeshKit.loft(key + "_raw", rings, segments)
+	if BodyMeshKit._cache.has(key):
+		return BodyMeshKit._cache[key]
+	var m := BodyMeshKit._rotated(raw, _TO_FRONT, Vector3.ZERO)
+	BodyMeshKit._cache[key] = m
 	return m

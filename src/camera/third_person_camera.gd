@@ -17,6 +17,10 @@ const FOLLOW_SHARPNESS := 14.0
 const MIN_PITCH := deg_to_rad(-65.0)
 const MAX_PITCH := deg_to_rad(50.0)
 const RUN_FOV_BONUS := 6.0
+const RUN_ARM_BONUS := 0.45       ## Al correr la cámara se aleja un poco (sensación de velocidad).
+const CROUCH_ARM := 3.0
+const ARM_RETURN_SHARPNESS := 7.0 ## Qué tan rápido vuelve la cámara cuando se despeja una pared.
+const VERTICAL_SHARPNESS := 9.0   ## La altura sigue más suave que el plano (saltos y escalones).
 
 var target: PlayerController
 var yaw := 0.0
@@ -25,6 +29,9 @@ var camera: Camera3D
 var arm: SpringArm3D
 
 var _pivot_height := STAND_PIVOT_HEIGHT
+## Distancia real de la cámara: se acerca de inmediato si hay una pared (nunca
+## la atraviesa) y vuelve con suavidad cuando se despeja.
+var _dist := ARM_LENGTH
 ## Sacudida (0..1): sube con los golpes y baja sola. Se aplica al cuadrado,
 ## así los golpes chicos casi no se notan y los grandes sí.
 var trauma := 0.0
@@ -49,7 +56,10 @@ func _ready() -> void:
 	camera.name = "Camera"
 	camera.near = 0.05
 	camera.fov = float(Settings.get_value("camera", "fov"))
-	arm.add_child(camera)
+	# La cámara no es hija del brazo: el brazo solo mide hasta dónde está libre
+	# el camino y la cámara se coloca a esa distancia con suavidad (3.0).
+	add_child(camera)
+	_place_camera()
 	Settings.changed.connect(_on_setting_changed)
 	EventBus.camera_shake.connect(add_trauma)
 
@@ -74,6 +84,8 @@ func snap() -> void:
 	_pivot_height = CROUCH_PIVOT_HEIGHT if target.crouching else STAND_PIVOT_HEIGHT
 	global_position = target.global_position + Vector3.UP * _pivot_height
 	_apply_rotation()
+	_dist = arm.spring_length
+	_place_camera()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -101,14 +113,31 @@ func _physics_process(delta: float) -> void:
 	_pivot_height = lerpf(_pivot_height, wanted_height, clampf(delta * 8.0, 0.0, 1.0))
 	var goal := target.global_position + Vector3.UP * _pivot_height
 	var t := 1.0 - exp(-FOLLOW_SHARPNESS * delta)
-	global_position = global_position.lerp(goal, t)
+	var tv := 1.0 - exp(-VERTICAL_SHARPNESS * delta)
+	var pos := global_position.lerp(goal, t)
+	pos.y = lerpf(global_position.y, goal.y, tv)
+	global_position = pos
 	# Los escalones suben al jugador de golpe; la cámara los suaviza sola con el lerp.
 	_apply_rotation()
 	target.camera_yaw = yaw
 	var base_fov := float(Settings.get_value("camera", "fov"))
 	var fov_goal := base_fov + (RUN_FOV_BONUS if target.is_running() else 0.0)
 	camera.fov = lerpf(camera.fov, fov_goal, clampf(delta * 5.0, 0.0, 1.0))
+	# Distancia: más lejos al correr, más cerca agachado.
+	var wanted := CROUCH_ARM if target.crouching else ARM_LENGTH + (RUN_ARM_BONUS if target.is_running() else 0.0)
+	arm.spring_length = lerpf(arm.spring_length, wanted, clampf(delta * 3.0, 0.0, 1.0))
+	var free := arm.get_hit_length()
+	if free < _dist:
+		_dist = free
+	else:
+		_dist = lerpf(_dist, free, 1.0 - exp(-ARM_RETURN_SHARPNESS * delta))
+	_place_camera()
 	_update_shake(delta)
+
+
+func _place_camera() -> void:
+	if camera != null and arm != null:
+		camera.position = arm.position + Vector3(0, 0, _dist)
 
 
 func _update_shake(delta: float) -> void:
@@ -129,7 +158,7 @@ func _apply_rotation() -> void:
 
 ## Distancia real entre el pivote y la cámara (menor que ARM_LENGTH si hay una pared).
 func current_distance() -> float:
-	return arm.get_hit_length()
+	return minf(arm.get_hit_length(), _dist)
 
 
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:

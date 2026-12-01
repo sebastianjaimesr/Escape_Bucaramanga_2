@@ -124,60 +124,72 @@ func close_modal(panel: ModalPanel) -> void:
 ## Luz de final de la tarde (hacia las 5 p. m.): sol bajo y cálido, sombras
 ## largas, cielo con degradado y niebla suave que oculta el límite del área.
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.24, 0.42, 0.74)
-	sky_mat.sky_horizon_color = Color(0.92, 0.76, 0.6)
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_horizon_color = Color(0.72, 0.62, 0.54)
-	sky_mat.ground_bottom_color = Color(0.2, 0.19, 0.2)
-	sky_mat.sun_angle_max = 25.0
-	sky_mat.sun_curve = 0.08
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	environment = Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.75
-	environment.ambient_light_sky_contribution = 0.85
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.08
-	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color(0.86, 0.76, 0.66)
-	environment.fog_density = 1.0
-	environment.fog_depth_curve = 1.6
-	environment.fog_sky_affect = 0.25
-	environment.fog_sun_scatter = 0.25
-	environment.ssao_radius = 1.2
-	environment.ssao_intensity = 1.8
-	environment.ssil_radius = 4.0
-	environment.ssil_intensity = 0.8
-	environment.volumetric_fog_density = 0.006
-	environment.volumetric_fog_albedo = Color(1.0, 0.9, 0.8)
-	environment.glow_intensity = 0.55
-	environment.glow_bloom = 0.06
-	environment.glow_hdr_threshold = 0.9
-	environment.adjustment_enabled = true
-	environment.adjustment_saturation = 1.12
-	environment.adjustment_contrast = 1.05
+	var parts := make_environment(Settings.quality_profile())
+	environment = parts["environment"]
+	sun = parts["sun"]
+	add_child(parts["world_environment"])
+	add_child(sun)
+
+
+## Entorno y sol compartidos por el juego y el escenario 3D de la portada.
+static func make_environment(profile: String) -> Dictionary:
+	var sky := CitySky.create(profile)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
+	env.ambient_light_sky_contribution = 0.85
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.08
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.86, 0.76, 0.66)
+	env.fog_density = 1.0
+	env.fog_depth_curve = 1.6
+	env.fog_sky_affect = 0.25
+	env.fog_sun_scatter = 0.25
+	env.ssao_radius = 1.1
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.6
+	env.ssao_light_affect = 0.15
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color(1.0, 0.9, 0.8)
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_length = 80.0
+	env.volumetric_fog_ambient_inject = 0.15
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_energy = 0.9
+	env.sdfgi_cascades = 4
+	env.sdfgi_min_cell_size = 0.25
+	env.glow_intensity = 0.6
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# Gradación sobria: el AgX ya da buen contraste; solo un poco de saturación.
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.04
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
-	world_env.environment = environment
-	add_child(world_env)
-	sun = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-30.0, -58.0, 0.0)
-	sun.light_color = Color(1.0, 0.84, 0.66)
-	sun.light_energy = 1.45
-	sun.light_angular_distance = 0.8
-	sun.shadow_enabled = true
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_blend_splits = true
-	add_child(sun)
+	world_env.environment = env
+	var light := DirectionalLight3D.new()
+	light.name = "Sun"
+	light.rotation_degrees = Vector3(-30.0, -58.0, 0.0)
+	light.light_color = Color(1.0, 0.84, 0.66)
+	light.light_energy = 1.45
+	light.light_angular_distance = 0.8
+	light.shadow_enabled = true
+	light.shadow_bias = 0.03
+	light.shadow_normal_bias = 1.2
+	light.shadow_blur = 1.2
+	light.directional_shadow_blend_splits = true
+	return {"environment": env, "world_environment": world_env, "sun": light}
 
 
 func apply_quality() -> void:
